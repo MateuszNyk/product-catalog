@@ -1,0 +1,100 @@
+package pl.empik.catalog.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pl.empik.catalog.dto.*;
+import pl.empik.catalog.entity.Category;
+import pl.empik.catalog.entity.Product;
+import pl.empik.catalog.entity.ProductAttribute;
+import pl.empik.catalog.exception.CatalogException;
+import pl.empik.catalog.exception.ErrorCode;
+import pl.empik.catalog.mapper.ProductMapper;
+import pl.empik.catalog.repository.CategoryRepository;
+import pl.empik.catalog.repository.ProductAttributeRepository;
+import pl.empik.catalog.repository.ProductRepository;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ProductQueryService {
+
+    private final ProductRepository productRepository;
+    private final ProductAttributeRepository productAttributeRepository;
+    private final CategoryRepository categoryRepository;
+    private final CategoryService categoryService;
+    private final ProductMapper productMapper;
+
+    @Transactional(readOnly = true)
+    public PageResponseDto<ProductListItemDto> searchProducts(
+            ProductListFilter filter,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        String normalizedSearch = normalizeSearch(filter != null ? filter.search() : null);
+        String categoryPathPrefix = resolveCategoryPathPrefix(filter != null ? filter.categoryId() : null);
+        String statusValue = (filter != null && filter.status() != null) ? filter.status().name() : null;
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updated_at"));
+
+        Page<Product> productPage = productRepository.searchProducts(
+                normalizedSearch,
+                categoryPathPrefix,
+                statusValue,
+                pageable
+        );
+
+        Page<ProductListItemDto> mappedPage = productPage.map(product -> {
+            String fullPath = categoryService.buildFullCategoryPathName(product.getCategory());
+            return productMapper.toListItemDto(product, fullPath);
+        });
+
+        return PageResponseDto.from(mappedPage);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDetailsDto getProductDetails(Long productId) {
+        Product product = productRepository.findByIdWithCategory(productId)
+                .orElseThrow(() -> CatalogException.of(ErrorCode.PRODUCT_NOT_FOUND, productId));
+
+        Category category = product.getCategory();
+        String fullCategoryPath = categoryService.buildFullCategoryPathName(category);
+
+        List<CategoryAttributeDto> effectiveAttributes = categoryService.getEffectiveAttributes(category.getId());
+        List<ProductAttribute> storedAttributes = productAttributeRepository.findAllWithDetailsByProductId(productId);
+
+        Map<Long, List<ProductAttribute>> valuesByAttributeId = storedAttributes.stream()
+                .collect(Collectors.groupingBy(pa -> pa.getAttribute().getId()));
+
+        List<ProductAttributeValueDto> mergedAttributes = effectiveAttributes.stream()
+                .map(def -> productMapper.toAttributeValueDto(def, valuesByAttributeId.get(def.attributeId())))
+                .toList();
+
+        return productMapper.toDetailsDto(product, fullCategoryPath, mergedAttributes);
+    }
+
+    private String normalizeSearch(String search) {
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        return search.trim();
+    }
+
+    private String resolveCategoryPathPrefix(Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> CatalogException.of(ErrorCode.CATEGORY_NOT_FOUND, categoryId));
+        return category.getPath();
+    }
+}

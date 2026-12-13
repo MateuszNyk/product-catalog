@@ -1,9 +1,44 @@
 package pl.empik.catalog.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import pl.empik.catalog.entity.Product;
 
-public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
+import java.util.Optional;
 
+public interface ProductRepository extends JpaRepository<Product, Long> {
+
+    @Query("""
+            SELECT p FROM Product p
+            JOIN FETCH p.category
+            WHERE p.id = :id
+            """)
+    Optional<Product> findByIdWithCategory(@Param("id") Long id);
+
+    @Query(
+            value = """
+                    SELECT p.* FROM products p
+                    JOIN categories c ON c.id = p.category_id
+                    WHERE (:search IS NULL OR p.ean = :search OR p.name ILIKE CONCAT('%', :search, '%'))
+                      AND (:categoryPathPrefix IS NULL OR c.path LIKE CONCAT(:categoryPathPrefix, '%'))
+                      AND (:status IS NULL OR p.status = :status)
+                    """,
+            countQuery = """
+                    SELECT COUNT(*) FROM products p
+                    JOIN categories c ON c.id = p.category_id
+                    WHERE (:search IS NULL OR p.ean = :search OR p.name ILIKE CONCAT('%', :search, '%'))
+                      AND (:categoryPathPrefix IS NULL OR c.path LIKE CONCAT(:categoryPathPrefix, '%'))
+                      AND (:status IS NULL OR p.status = :status)
+                    """,
+            nativeQuery = true
+    )
+    Page<Product> searchProducts(
+            @Param("search") String search,
+            @Param("categoryPathPrefix") String categoryPathPrefix,
+            @Param("status") String status,
+            Pageable pageable
+    );
 }
