@@ -1,0 +1,368 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-enable-pg-trgm
+      author: candidate
+      changes:
+        - sql:
+            sql: CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+  - changeSet:
+      id: 002-create-categories
+      author: candidate
+      changes:
+        - createTable:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: slug
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: parent_id
+                  type: BIGINT
+              - column:
+                  name: path
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: level
+                  type: SMALLINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: categories
+            baseColumnNames: parent_id
+            referencedTableName: categories
+            referencedColumnNames: id
+            constraintName: fk_categories_parent
+            onDelete: RESTRICT
+        - addUniqueConstraint:
+            tableName: categories
+            columnNames: path
+            constraintName: uq_categories_path
+        - sql:
+            sql: >
+              CREATE INDEX idx_categories_path_pattern
+              ON categories (path varchar_pattern_ops);
+        - createIndex:
+            tableName: categories
+            indexName: idx_categories_parent_id
+            columns:
+              - column:
+                  name: parent_id
+
+  - changeSet:
+      id: 003-create-attributes-and-dictionary
+      author: candidate
+      changes:
+        - createTable:
+            tableName: attribute_definitions
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: code
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: data_type
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: multivalued
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: attribute_definitions
+            columnNames: code
+            constraintName: uq_attribute_definitions_code
+
+        - createTable:
+            tableName: category_attributes
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: category_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attribute_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: required
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+            constraints:
+              uniqueConstraintName: uq_category_attribute_pair
+              columnNames: category_id, attribute_id
+        - addForeignKeyConstraint:
+            baseTableName: category_attributes
+            baseColumnNames: category_id
+            referencedTableName: categories
+            referencedColumnNames: id
+            constraintName: fk_category_attributes_category
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: category_attributes
+            baseColumnNames: attribute_id
+            referencedTableName: attribute_definitions
+            referencedColumnNames: id
+            constraintName: fk_category_attributes_attribute
+            onDelete: CASCADE
+        - createIndex:
+            tableName: category_attributes
+            indexName: idx_category_attributes_attr_id
+            columns:
+              - column:
+                  name: attribute_id
+
+        - createTable:
+            tableName: dictionary_values
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: attribute_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: value_text
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: normalized_value
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+            constraints:
+              uniqueConstraintName: uq_dict_attr_norm_value
+              columnNames: attribute_id, normalized_value
+        - addForeignKeyConstraint:
+            baseTableName: dictionary_values
+            baseColumnNames: attribute_id
+            referencedTableName: attribute_definitions
+            referencedColumnNames: id
+            constraintName: fk_dictionary_values_attribute
+            onDelete: CASCADE
+        - sql:
+            sql: >
+              CREATE INDEX idx_dictionary_values_trgm
+              ON dictionary_values
+              USING GIN (normalized_value gin_trgm_ops);
+
+  - changeSet:
+      id: 004-create-products-and-product-attributes
+      author: candidate
+      changes:
+        - createTable:
+            tableName: products
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: ean
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(16)
+                  defaultValue: DRAFT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: required_attributes_total
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: required_attributes_filled
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attributes_json
+                  type: JSONB
+                  defaultValueComputed: "'{}'::jsonb"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: products
+            columnNames: ean
+            constraintName: uq_products_ean
+        - addForeignKeyConstraint:
+            baseTableName: products
+            baseColumnNames: category_id
+            referencedTableName: categories
+            referencedColumnNames: id
+            constraintName: fk_products_category
+            onDelete: RESTRICT
+        - createIndex:
+            tableName: products
+            indexName: idx_products_category_status
+            columns:
+              - column:
+                  name: category_id
+              - column:
+                  name: status
+        - createIndex:
+            tableName: products
+            indexName: idx_products_updated_at
+            columns:
+              - column:
+                  name: updated_at
+        - sql:
+            sql: >
+              CREATE INDEX idx_products_attributes_json_gin
+              ON products
+              USING GIN (attributes_json jsonb_path_ops);
+        - sql:
+            sql: >
+              CREATE INDEX idx_products_name_trgm
+              ON products
+              USING GIN (name gin_trgm_ops);
+
+        - createTable:
+            tableName: product_attributes
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attribute_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dictionary_value_id
+                  type: BIGINT
+              - column:
+                  name: raw_value
+                  type: VARCHAR(512)
+        - addForeignKeyConstraint:
+            baseTableName: product_attributes
+            baseColumnNames: product_id
+            referencedTableName: products
+            referencedColumnNames: id
+            constraintName: fk_product_attributes_product
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: product_attributes
+            baseColumnNames: attribute_id
+            referencedTableName: attribute_definitions
+            referencedColumnNames: id
+            constraintName: fk_product_attributes_attribute
+            onDelete: RESTRICT
+        - addForeignKeyConstraint:
+            baseTableName: product_attributes
+            baseColumnNames: dictionary_value_id
+            referencedTableName: dictionary_values
+            referencedColumnNames: id
+            constraintName: fk_product_attributes_dict_value
+            onDelete: SET NULL
+        - createIndex:
+            tableName: product_attributes
+            indexName: idx_product_attributes_product_attr
+            columns:
+              - column:
+                  name: product_id
+              - column:
+                  name: attribute_id
+        - createIndex:
+            tableName: product_attributes
+            indexName: idx_product_attributes_attr_dict
+            columns:
+              - column:
+                  name: attribute_id
+              - column:
+                  name: dictionary_value_id
+        - createIndex:
+            tableName: product_attributes
+            indexName: idx_product_attributes_dict_id
+            columns:
+              - column:
+                  name: dictionary_value_id
