@@ -1,4 +1,4 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.product;
 
 import pl.empik.catalog.entity.ProductStatus;
 

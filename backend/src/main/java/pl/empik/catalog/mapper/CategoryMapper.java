@@ -1,8 +1,8 @@
 package pl.empik.catalog.mapper;
 
 import org.springframework.stereotype.Component;
-import pl.empik.catalog.dto.CategoryAttributeDto;
-import pl.empik.catalog.dto.CategoryTreeNodeDto;
+import pl.empik.catalog.dto.category.CategoryAttributeDto;
+import pl.empik.catalog.dto.category.CategoryTreeNodeDto;
 import pl.empik.catalog.entity.AttributeDefinition;
 import pl.empik.catalog.entity.Category;
 import pl.empik.catalog.entity.CategoryAttribute;

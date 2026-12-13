@@ -1,4 +1,4 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.common;
 
 import org.springframework.data.domain.Page;
 

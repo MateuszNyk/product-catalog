@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import pl.empik.catalog.dto.CategoryAttributeDto;
-import pl.empik.catalog.dto.CategoryTreeNodeDto;
+import pl.empik.catalog.dto.category.CategoryAttributeDto;
+import pl.empik.catalog.dto.category.CategoryTreeNodeDto;
 import pl.empik.catalog.service.CategoryService;
 
 import java.util.List;

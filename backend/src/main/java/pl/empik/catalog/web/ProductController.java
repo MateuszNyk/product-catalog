@@ -5,10 +5,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.*;
-import pl.empik.catalog.dto.PageResponseDto;
-import pl.empik.catalog.dto.ProductDetailsDto;
-import pl.empik.catalog.dto.ProductListFilter;
-import pl.empik.catalog.dto.ProductListItemDto;
+import pl.empik.catalog.dto.common.PageResponseDto;
+import pl.empik.catalog.dto.product.ProductDetailsDto;
+import pl.empik.catalog.dto.product.ProductListFilter;
+import pl.empik.catalog.dto.product.ProductListItemDto;
 import pl.empik.catalog.service.ProductQueryService;
 
 @RestController

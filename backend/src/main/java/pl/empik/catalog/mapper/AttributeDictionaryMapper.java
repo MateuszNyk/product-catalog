@@ -1,8 +1,8 @@
 package pl.empik.catalog.mapper;
 
 import org.springframework.stereotype.Component;
-import pl.empik.catalog.dto.AttributeSummaryDto;
-import pl.empik.catalog.dto.DictionaryValueDto;
+import pl.empik.catalog.dto.attribute.AttributeSummaryDto;
+import pl.empik.catalog.dto.attribute.DictionaryValueDto;
 import pl.empik.catalog.entity.AttributeDefinition;
 import pl.empik.catalog.entity.DictionaryValue;
 

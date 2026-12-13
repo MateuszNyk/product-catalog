@@ -1,4 +1,4 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.attribute;
 
 import pl.empik.catalog.entity.AttributeDataType;
 

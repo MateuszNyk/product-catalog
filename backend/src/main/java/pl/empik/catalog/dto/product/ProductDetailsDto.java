@@ -1,11 +1,13 @@
-    package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.product;
 
 import pl.empik.catalog.entity.ProductStatus;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
-    public record ProductListItemDto(
+public record ProductDetailsDto(
         Long id,
+        Long version,
         String ean,
         String name,
         Long categoryId,
@@ -13,6 +15,7 @@ import java.time.OffsetDateTime;
         ProductStatus status,
         int requiredAttributesFilled,
         int requiredAttributesTotal,
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+        List<ProductAttributeValueDto> attributes
 ) {
 }

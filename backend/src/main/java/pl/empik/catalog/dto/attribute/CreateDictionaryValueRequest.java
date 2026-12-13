@@ -1,4 +1,4 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.attribute;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

@@ -1,4 +1,4 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.common;
 
 import pl.empik.catalog.exception.ErrorCode;
 

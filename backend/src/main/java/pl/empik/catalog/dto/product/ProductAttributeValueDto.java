@@ -1,5 +1,6 @@
-package pl.empik.catalog.dto;
+package pl.empik.catalog.dto.product;
 
+import pl.empik.catalog.dto.attribute.DictionaryValueDto;
 import pl.empik.catalog.entity.AttributeDataType;
 
 import java.util.List;

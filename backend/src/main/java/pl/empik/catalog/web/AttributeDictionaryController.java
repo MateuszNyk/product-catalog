@@ -6,9 +6,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-import pl.empik.catalog.dto.AttributeSummaryDto;
-import pl.empik.catalog.dto.CreateDictionaryValueRequest;
-import pl.empik.catalog.dto.DictionaryValueDto;
+import pl.empik.catalog.dto.attribute.AttributeSummaryDto;
+import pl.empik.catalog.dto.attribute.CreateDictionaryValueRequest;
+import pl.empik.catalog.dto.attribute.DictionaryValueDto;
 import pl.empik.catalog.service.AttributeDictionaryService;
 
 import java.util.List;
