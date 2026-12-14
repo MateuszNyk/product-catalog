@@ -36,6 +36,7 @@ public class ProductBulkUpdateService {
     private final CategoryService categoryService;
     private final ProductAttributeSynchronizer attributeSynchronizer;
     private final ProductMapper productMapper;
+    private final ProductQueryService productQueryService;
 
     @Transactional
     public BulkUpdateResultDto bulkUpdate(BulkUpdateProductsRequest request) {
@@ -195,6 +196,7 @@ public class ProductBulkUpdateService {
                 .getPath()
                 : null;
         String status = (filter.status() != null) ? filter.status().name() : null;
-        return productRepository.findMatchingIds(search, pathPrefix, status);
+        String attributeJsonFilter = productQueryService.buildAttributeJsonFilter(filter);
+        return productRepository.findMatchingIds(search, pathPrefix, status, attributeJsonFilter);
     }
 }

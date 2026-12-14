@@ -14,7 +14,12 @@ import {
   Spinner,
   Table,
 } from 'react-bootstrap'
-import { useCategoryTree, useProducts } from './api/hooks'
+import {
+  useCategoryTree,
+  useDictionaryAttributes,
+  useDictionaryValues,
+  useProducts,
+} from './api/hooks'
 import type { ProductStatus } from './api/types'
 import { CategoryTree } from './components/CategoryTree'
 
@@ -23,6 +28,11 @@ export function App() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [categoryId, setCategoryId] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<ProductStatus | undefined>(undefined)
+
+  // Filtr atrybutu słownikowego (JSONB)
+  const [selectedDictAttrId, setSelectedDictAttrId] = useState<number | undefined>(undefined)
+  const [selectedDictValueId, setSelectedDictValueId] = useState<number | undefined>(undefined)
+
   const [page, setPage] = useState(0)
   const pageSize = 20
 
@@ -35,10 +45,17 @@ export function App() {
   }, [searchInput])
 
   const categoriesQuery = useCategoryTree()
+  const dictAttributesQuery = useDictionaryAttributes()
+  const dictValuesQuery = useDictionaryValues(selectedDictAttrId ?? null)
+
+  const selectedDictAttr = dictAttributesQuery.data?.find((a) => a.id === selectedDictAttrId)
+
   const productsQuery = useProducts({
     search: debouncedSearch || undefined,
     categoryId,
     status,
+    attributeCode: selectedDictValueId !== undefined ? selectedDictAttr?.code : undefined,
+    dictionaryValueId: selectedDictValueId,
     page,
     size: pageSize,
     sortBy: 'id',
@@ -80,21 +97,79 @@ export function App() {
 
             <Col md={9} lg={9}>
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <InputGroup style={{ maxWidth: 400 }}>
-                  <InputGroup.Text>
-                    <Search size={15} />
-                  </InputGroup.Text>
-                  <Form.Control
-                      placeholder="Szukaj po nazwie lub EAN..."
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                  />
-                  {searchInput && (
-                      <Button variant="outline-secondary" onClick={() => setSearchInput('')}>
-                        <X size={15} />
+                <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                  <InputGroup style={{ maxWidth: 320 }}>
+                    <InputGroup.Text>
+                      <Search size={15} />
+                    </InputGroup.Text>
+                    <Form.Control
+                        placeholder="Szukaj po nazwie lub EAN..."
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                    />
+                    {searchInput && (
+                        <Button variant="outline-secondary" onClick={() => setSearchInput('')}>
+                          <X size={15} />
+                        </Button>
+                    )}
+                  </InputGroup>
+
+                  <Form.Select
+                      size="sm"
+                      style={{ width: 190, height: 38 }}
+                      value={selectedDictAttrId ?? ''}
+                      onChange={(e) => {
+                        const nextAttrId = e.target.value ? Number(e.target.value) : undefined
+                        setSelectedDictAttrId(nextAttrId)
+                        setSelectedDictValueId(undefined)
+                        setPage(0)
+                      }}
+                  >
+                    <option value="">Atrybut (wszystkie)</option>
+                    {(dictAttributesQuery.data ?? []).map((attr) => (
+                        <option key={attr.id} value={attr.id}>
+                          {attr.name ?? attr.code}
+                        </option>
+                    ))}
+                  </Form.Select>
+
+                  {selectedDictAttrId !== undefined && (
+                      <Form.Select
+                          size="sm"
+                          style={{ width: 190, height: 38 }}
+                          value={selectedDictValueId ?? ''}
+                          disabled={dictValuesQuery.isLoading}
+                          onChange={(e) => {
+                            const nextValId = e.target.value ? Number(e.target.value) : undefined
+                            setSelectedDictValueId(nextValId)
+                            setPage(0)
+                          }}
+                      >
+                        <option value="">
+                          {dictValuesQuery.isLoading ? 'Ładowanie...' : 'Wybierz wartość...'}
+                        </option>
+                        {(dictValuesQuery.data ?? []).map((val) => (
+                            <option key={val.id} value={val.id}>
+                              {val.valueText}
+                            </option>
+                        ))}
+                      </Form.Select>
+                  )}
+
+                  {selectedDictAttrId !== undefined && (
+                      <Button
+                          variant="outline-secondary"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedDictAttrId(undefined)
+                            setSelectedDictValueId(undefined)
+                            setPage(0)
+                          }}
+                      >
+                        Wyczyść atrybut
                       </Button>
                   )}
-                </InputGroup>
+                </div>
 
                 <ButtonGroup size="sm">
                   {(['ALL', 'ACTIVE', 'DRAFT'] as const).map((tab) => {
@@ -162,7 +237,10 @@ export function App() {
                                   <td className="fw-medium">{item.name ?? '(brak nazwy)'}</td>
                                   <td className="text-secondary small">{item.categoryPathName ?? '—'}</td>
                                   <td>
-                                    <Badge bg={item.status === 'ACTIVE' ? 'success' : 'warning'} text={item.status === 'ACTIVE' ? undefined : 'dark'}>
+                                    <Badge
+                                        bg={item.status === 'ACTIVE' ? 'success' : 'warning'}
+                                        text={item.status === 'ACTIVE' ? undefined : 'dark'}
+                                    >
                                       {item.status ?? 'DRAFT'}
                                     </Badge>
                                   </td>

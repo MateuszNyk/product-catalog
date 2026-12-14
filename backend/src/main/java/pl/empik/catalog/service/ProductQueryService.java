@@ -1,5 +1,7 @@
 package pl.empik.catalog.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -36,6 +38,7 @@ public class ProductQueryService {
     private final CategoryRepository categoryRepository;
     private final CategoryService categoryService;
     private final ProductMapper productMapper;
+    private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
     public PageResponseDto<ProductListItemDto> searchProducts(
@@ -48,6 +51,7 @@ public class ProductQueryService {
         String normalizedSearch = normalizeSearch(filter != null ? filter.search() : null);
         String categoryPathPrefix = resolveCategoryPathPrefix(filter != null ? filter.categoryId() : null);
         String statusValue = (filter != null && filter.status() != null) ? filter.status().name() : null;
+        String attributeJsonFilter = buildAttributeJsonFilter(filter);
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updated_at"));
 
@@ -55,6 +59,7 @@ public class ProductQueryService {
                 normalizedSearch,
                 categoryPathPrefix,
                 statusValue,
+                attributeJsonFilter,
                 pageable
         );
 
@@ -64,6 +69,19 @@ public class ProductQueryService {
         });
 
         return PageResponseDto.from(mappedPage);
+    }
+
+    public String buildAttributeJsonFilter(ProductListFilter filter) {
+        if (filter == null || filter.attributeCode() == null || filter.attributeCode().isBlank() || filter.dictionaryValueId() == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(
+                    Map.of(filter.attributeCode().trim(), List.of(filter.dictionaryValueId()))
+            );
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid attribute filter", e);
+        }
     }
 
     @Transactional(readOnly = true)

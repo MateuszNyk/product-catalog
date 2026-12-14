@@ -27,6 +27,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                     WHERE (:search IS NULL OR p.ean = :search OR p.name ILIKE CONCAT('%', :search, '%'))
                       AND (:categoryPathPrefix IS NULL OR c.path LIKE CONCAT(:categoryPathPrefix, '%'))
                       AND (:status IS NULL OR p.status = :status)
+                      AND (:attributeJsonFilter IS NULL OR p.attributes_json @> CAST(:attributeJsonFilter AS jsonb))
                     """,
             countQuery = """
                     SELECT COUNT(*) FROM products p
@@ -34,6 +35,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                     WHERE (:search IS NULL OR p.ean = :search OR p.name ILIKE CONCAT('%', :search, '%'))
                       AND (:categoryPathPrefix IS NULL OR c.path LIKE CONCAT(:categoryPathPrefix, '%'))
                       AND (:status IS NULL OR p.status = :status)
+                      AND (:attributeJsonFilter IS NULL OR p.attributes_json @> CAST(:attributeJsonFilter AS jsonb))
                     """,
             nativeQuery = true
     )
@@ -41,6 +43,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             @Param("search") String search,
             @Param("categoryPathPrefix") String categoryPathPrefix,
             @Param("status") String status,
+            @Param("attributeJsonFilter") String attributeJsonFilter,
             Pageable pageable
     );
 
@@ -59,11 +62,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                   SELECT c.id FROM categories c WHERE c.path LIKE CONCAT(:categoryPathPrefix, '%')
               ))
               AND (:status IS NULL OR p.status = :status)
+              AND (:attributeJsonFilter IS NULL OR p.attributes_json @> CAST(:attributeJsonFilter AS jsonb))
             ORDER BY p.id
             """, nativeQuery = true)
     List<Long> findMatchingIds(
             @Param("search") String search,
             @Param("categoryPathPrefix") String categoryPathPrefix,
-            @Param("status") String status
+            @Param("status") String status,
+            @Param("attributeJsonFilter") String attributeJsonFilter
     );
 }
