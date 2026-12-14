@@ -1,121 +1,213 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { Package, Search, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonGroup,
+  Col,
+  Container,
+  Form,
+  InputGroup,
+  Navbar,
+  Row,
+  Spinner,
+  Table,
+} from 'react-bootstrap'
+import { useCategoryTree, useProducts } from './api/hooks'
+import type { ProductStatus } from './api/types'
+import { CategoryTree } from './components/CategoryTree'
 
-function App() {
-  const [count, setCount] = useState(0)
+export function App() {
+  const [searchInput, setSearchInput] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [categoryId, setCategoryId] = useState<number | undefined>(undefined)
+  const [status, setStatus] = useState<ProductStatus | undefined>(undefined)
+  const [page, setPage] = useState(0)
+  const pageSize = 20
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim())
+      setPage(0)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  const categoriesQuery = useCategoryTree()
+  const productsQuery = useProducts({
+    search: debouncedSearch || undefined,
+    categoryId,
+    status,
+    page,
+    size: pageSize,
+    sortBy: 'id',
+    sortDir: 'desc',
+  })
+
+  const pageData = productsQuery.data
+  const items = pageData?.content ?? []
+  const totalPages = pageData?.totalPages ?? 0
+  const totalElements = pageData?.totalElements ?? 0
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      <div className="min-vh-100 bg-light">
+        <Navbar bg="white" className="border-bottom mb-3">
+          <Container fluid className="px-4">
+            <Navbar.Brand className="d-flex align-items-center gap-2 fw-semibold">
+              <Package size={20} />
+              PIM Product Catalog
+            </Navbar.Brand>
+            <Badge bg="secondary" pill>
+              Produktów: {totalElements.toLocaleString('pl-PL')}
+            </Badge>
+          </Container>
+        </Navbar>
 
-      <div className="ticks"></div>
+        <Container fluid className="px-4 pb-4">
+          <Row className="g-3">
+            <Col md={3} lg={3}>
+              <CategoryTree
+                  nodes={categoriesQuery.data ?? []}
+                  selectedCategoryId={categoryId}
+                  onSelect={(nextId) => {
+                    setCategoryId(nextId)
+                    setPage(0)
+                  }}
+                  isLoading={categoriesQuery.isLoading}
+              />
+            </Col>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            <Col md={9} lg={9}>
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <InputGroup style={{ maxWidth: 400 }}>
+                  <InputGroup.Text>
+                    <Search size={15} />
+                  </InputGroup.Text>
+                  <Form.Control
+                      placeholder="Szukaj po nazwie lub EAN..."
+                      value={searchInput}
+                      onChange={(e) => setSearchInput(e.target.value)}
+                  />
+                  {searchInput && (
+                      <Button variant="outline-secondary" onClick={() => setSearchInput('')}>
+                        <X size={15} />
+                      </Button>
+                  )}
+                </InputGroup>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+                <ButtonGroup size="sm">
+                  {(['ALL', 'ACTIVE', 'DRAFT'] as const).map((tab) => {
+                    const isActive = (tab === 'ALL' && status === undefined) || status === tab
+                    return (
+                        <Button
+                            key={tab}
+                            variant={isActive ? 'primary' : 'outline-secondary'}
+                            onClick={() => {
+                              setStatus(tab === 'ALL' ? undefined : tab)
+                              setPage(0)
+                            }}
+                        >
+                          {tab === 'ALL' ? 'Wszystkie' : tab}
+                        </Button>
+                    )
+                  })}
+                </ButtonGroup>
+              </div>
+
+              {productsQuery.isError ? (
+                  <Alert variant="danger">
+                    Nie udało się pobrać produktów:{' '}
+                    {productsQuery.error instanceof Error
+                        ? productsQuery.error.message
+                        : 'Błąd połączenia z API'}
+                  </Alert>
+              ) : (
+                  <div className="border rounded bg-white">
+                    <Table hover responsive className="mb-0 align-middle">
+                      <thead className="table-light">
+                      <tr>
+                        <th>ID</th>
+                        <th>EAN</th>
+                        <th>Nazwa produktu</th>
+                        <th>Kategoria</th>
+                        <th>Status</th>
+                        <th>Atrybuty wym.</th>
+                      </tr>
+                      </thead>
+                      <tbody>
+                      {productsQuery.isLoading ? (
+                          <tr>
+                            <td colSpan={6} className="text-center py-4">
+                              <Spinner animation="border" size="sm" className="me-2" />
+                              Ładowanie produktów...
+                            </td>
+                          </tr>
+                      ) : items.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="text-center text-muted py-4">
+                              Brak produktów spełniających kryteria.
+                            </td>
+                          </tr>
+                      ) : (
+                          items.map((item) => {
+                            const filled = item.requiredAttributesFilled ?? 0
+                            const total = item.requiredAttributesTotal ?? 0
+                            const isComplete = total === 0 || filled >= total
+
+                            return (
+                                <tr key={item.id}>
+                                  <td className="text-muted small">{item.id}</td>
+                                  <td className="font-monospace small">{item.ean ?? '—'}</td>
+                                  <td className="fw-medium">{item.name ?? '(brak nazwy)'}</td>
+                                  <td className="text-secondary small">{item.categoryPathName ?? '—'}</td>
+                                  <td>
+                                    <Badge bg={item.status === 'ACTIVE' ? 'success' : 'warning'} text={item.status === 'ACTIVE' ? undefined : 'dark'}>
+                                      {item.status ?? 'DRAFT'}
+                                    </Badge>
+                                  </td>
+                                  <td>
+                                    <Badge bg={isComplete ? 'success' : 'danger'} pill>
+                                      {filled} / {total}
+                                    </Badge>
+                                  </td>
+                                </tr>
+                            )
+                          })
+                      )}
+                      </tbody>
+                    </Table>
+
+                    <div className="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+                  <span className="text-muted small">
+                    Strona <strong>{totalPages === 0 ? 0 : page + 1}</strong> z{' '}
+                    <strong>{totalPages}</strong>
+                  </span>
+                      <div className="d-flex gap-2">
+                        <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            disabled={page === 0 || productsQuery.isFetching}
+                            onClick={() => setPage((p) => Math.max(0, p - 1))}
+                        >
+                          Poprzednia
+                        </Button>
+                        <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            disabled={page + 1 >= totalPages || productsQuery.isFetching}
+                            onClick={() => setPage((p) => p + 1)}
+                        >
+                          Następna
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+              )}
+            </Col>
+          </Row>
+        </Container>
+      </div>
   )
 }
 
