@@ -3,13 +3,14 @@ package pl.empik.catalog.mapper;
 import org.springframework.stereotype.Component;
 import pl.empik.catalog.dto.attribute.DictionaryValueDto;
 import pl.empik.catalog.dto.category.CategoryAttributeDto;
-import pl.empik.catalog.dto.product.ProductAttributeValueDto;
-import pl.empik.catalog.dto.product.ProductDetailsDto;
-import pl.empik.catalog.dto.product.ProductListItemDto;
+import pl.empik.catalog.dto.product.*;
+import pl.empik.catalog.entity.Category;
 import pl.empik.catalog.entity.Product;
 import pl.empik.catalog.entity.ProductAttribute;
+import pl.empik.catalog.entity.ProductStatus;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Component
@@ -78,5 +79,39 @@ public class ProductMapper {
                 rawValue,
                 dictionaryValues
         );
+    }
+
+    public Product toNewEntity(CreateProductRequest request, Category category, String normalizedEan) {
+        ProductStatus targetStatus = (request.status() != null) ? request.status() : ProductStatus.DRAFT;
+        return Product.builder()
+                .ean(normalizedEan)
+                .name(request.name().trim())
+                .category(category)
+                .status(targetStatus)
+                .attributesJson(Map.of())
+                .build();
+    }
+
+    public void updateEntityFromRequest(
+            Product product,
+            UpdateProductRequest request,
+            Category category,
+            String normalizedEan
+    ) {
+        product.setEan(normalizedEan);
+        product.setName(request.name().trim());
+        product.setCategory(category);
+        product.setStatus(request.status());
+    }
+
+    public void applyComputedAttributes(
+            Product product,
+            int requiredTotal,
+            int requiredFilled,
+            Map<String, Object> attributesJson
+    ) {
+        product.setRequiredAttributesTotal(requiredTotal);
+        product.setRequiredAttributesFilled(requiredFilled);
+        product.setAttributesJson(attributesJson);
     }
 }

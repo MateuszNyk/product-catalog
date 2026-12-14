@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.empik.catalog.entity.ProductAttribute;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface ProductAttributeRepository extends JpaRepository<ProductAttribute, Long> {
@@ -16,4 +17,12 @@ public interface ProductAttributeRepository extends JpaRepository<ProductAttribu
             WHERE pa.product.id = :productId
             """)
     List<ProductAttribute> findAllWithDetailsByProductId(@Param("productId") Long productId);
+
+    void deleteAllByProductId(Long productId);
+
+    List<ProductAttribute> findAllByProductIdIn(Collection<Long> productIds);
+
+    void deleteAllByProductIdInAndAttributeId(Collection<Long> productIds, Long attributeId);
+
+    void deleteAllByProductIdIn(Collection<Long> productIds);
 }

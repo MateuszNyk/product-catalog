@@ -37,5 +37,9 @@ public final class ApiConstants {
         public static final String TAG_DESC = "Product catalog search, details, creation, editing and bulk updates";
         public static final String SEARCH_PRODUCTS = "Search and filter paginated product list";
         public static final String GET_PRODUCT_DETAILS = "Get product details with effective category attributes";
+        public static final String CREATE_PRODUCT = "Create a new product (DRAFT or ACTIVE)";
+        public static final String UPDATE_PRODUCT = "Update an existing product with optimistic locking";
+        public static final String BULK_UPDATE_PATH = "/bulk-update";
+        public static final String BULK_UPDATE_PRODUCTS = "Bulk update products by IDs or active search filter";
     }
 }
