@@ -1,5 +1,5 @@
-import { Package, Plus, Search, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Layers, Package, Plus, Search, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Badge,
@@ -20,36 +20,123 @@ import {
   useDictionaryValues,
   useProducts,
 } from './api/hooks'
-import type { ProductStatus } from './api/types'
+import type { ProductListFilter, ProductStatus } from './api/types'
+import { BulkUpdateModal } from './components/BulkUpdateModal'
 import { CategoryTree } from './components/CategoryTree'
 import { ProductFormModal } from './components/ProductFormModal'
 
+type SortField = 'id' | 'name' | 'updatedAt'
+type SortDirection = 'asc' | 'desc'
+
+interface UrlViewState {
+  search: string
+  categoryId?: number
+  status?: ProductStatus
+  attrId?: number
+  dictValId?: number
+  page: number
+  sortBy: SortField
+  sortDir: SortDirection
+}
+
+function parseUrlState(): UrlViewState {
+  const params = new URLSearchParams(window.location.search)
+  const rawStatus = params.get('status')
+  const status: ProductStatus | undefined =
+      rawStatus === 'ACTIVE' || rawStatus === 'DRAFT' ? rawStatus : undefined
+
+  const rawSortBy = params.get('sortBy')
+  const sortBy: SortField =
+      rawSortBy === 'name' || rawSortBy === 'updatedAt' || rawSortBy === 'id' ? rawSortBy : 'updatedAt'
+
+  const rawSortDir = params.get('sortDir')
+  const sortDir: SortDirection = rawSortDir === 'asc' || rawSortDir === 'desc' ? rawSortDir : 'desc'
+
+  const parseNum = (key: string): number | undefined => {
+    const val = params.get(key)
+    if (!val) return undefined
+    const parsed = Number(val)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+
+  return {
+    search: params.get('search') ?? '',
+    categoryId: parseNum('categoryId'),
+    status,
+    attrId: parseNum('attrId'),
+    dictValId: parseNum('dictValId'),
+    page: Math.max(0, parseNum('page') ?? 0),
+    sortBy,
+    sortDir,
+  }
+}
+
+function formatDateTime(iso?: string): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString('pl-PL', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export function App() {
-  const [searchInput, setSearchInput] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [categoryId, setCategoryId] = useState<number | undefined>(undefined)
-  const [status, setStatus] = useState<ProductStatus | undefined>(undefined)
+  const initial = useMemo(() => parseUrlState(), [])
 
-  // Filtr atrybutu słownikowego (JSONB)
-  const [selectedDictAttrId, setSelectedDictAttrId] = useState<number | undefined>(undefined)
-  const [selectedDictValueId, setSelectedDictValueId] = useState<number | undefined>(undefined)
+  const [searchInput, setSearchInput] = useState(initial.search)
+  const [debouncedSearch, setDebouncedSearch] = useState(initial.search.trim())
+  const [categoryId, setCategoryId] = useState<number | undefined>(initial.categoryId)
+  const [status, setStatus] = useState<ProductStatus | undefined>(initial.status)
 
-  // Modal tworzenia / edycji produktu
+  const [selectedDictAttrId, setSelectedDictAttrId] = useState<number | undefined>(initial.attrId)
+  const [selectedDictValueId, setSelectedDictValueId] = useState<number | undefined>(initial.dictValId)
+
+  const [page, setPage] = useState(initial.page)
+  const [sortBy, setSortBy] = useState<SortField>(initial.sortBy)
+  const [sortDir, setSortDir] = useState<SortDirection>(initial.sortDir)
+  const pageSize = 20
+
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [showBulkModal, setShowBulkModal] = useState(false)
   const [formModal, setFormModal] = useState<{ show: boolean; productId: number | null }>({
     show: false,
     productId: null,
   })
 
-  const [page, setPage] = useState(0)
-  const pageSize = 20
-
+  // Debounce wyszukiwania
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim())
-      setPage(0)
+      const trimmed = searchInput.trim()
+      if (trimmed !== debouncedSearch) {
+        setDebouncedSearch(trimmed)
+        setPage(0)
+      }
     }, 300)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, debouncedSearch])
+
+  // Synchronizacja stanu widoku z paskiem adresu URL
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (debouncedSearch) params.set('search', debouncedSearch)
+    if (categoryId !== undefined) params.set('categoryId', String(categoryId))
+    if (status) params.set('status', status)
+    if (selectedDictAttrId !== undefined) params.set('attrId', String(selectedDictAttrId))
+    if (selectedDictValueId !== undefined) params.set('dictValId', String(selectedDictValueId))
+    if (page > 0) params.set('page', String(page))
+    if (sortBy !== 'updatedAt' || sortDir !== 'desc') {
+      params.set('sortBy', sortBy)
+      params.set('sortDir', sortDir)
+    }
+
+    const queryString = params.toString()
+    const nextUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname
+    window.history.replaceState(null, '', nextUrl)
+  }, [debouncedSearch, categoryId, status, selectedDictAttrId, selectedDictValueId, page, sortBy, sortDir])
 
   const categoriesQuery = useCategoryTree()
   const dictAttributesQuery = useDictionaryAttributes()
@@ -57,22 +144,76 @@ export function App() {
 
   const selectedDictAttr = dictAttributesQuery.data?.find((a) => a.id === selectedDictAttrId)
 
+  const activeFilter: ProductListFilter = useMemo(
+      () => ({
+        search: debouncedSearch || undefined,
+        categoryId,
+        status,
+        attributeCode: selectedDictValueId !== undefined ? selectedDictAttr?.code : undefined,
+        dictionaryValueId: selectedDictValueId,
+      }),
+      [debouncedSearch, categoryId, status, selectedDictValueId, selectedDictAttr?.code],
+  )
+
+  useEffect(() => {
+    setSelectedIds([])
+  }, [activeFilter])
+
   const productsQuery = useProducts({
-    search: debouncedSearch || undefined,
-    categoryId,
-    status,
-    attributeCode: selectedDictValueId !== undefined ? selectedDictAttr?.code : undefined,
-    dictionaryValueId: selectedDictValueId,
+    ...activeFilter,
     page,
     size: pageSize,
-    sortBy: 'id',
-    sortDir: 'desc',
+    sortBy,
+    sortDir,
   })
 
   const pageData = productsQuery.data
   const items = pageData?.content ?? []
   const totalPages = pageData?.totalPages ?? 0
   const totalElements = pageData?.totalElements ?? 0
+
+  const pageItemIds = useMemo(
+      () => items.map((i) => i.id).filter((id): id is number => id !== undefined),
+      [items],
+  )
+  const allPageSelected =
+      pageItemIds.length > 0 && pageItemIds.every((id) => selectedIds.includes(id))
+
+  const toggleSelectAllOnPage = () => {
+    if (allPageSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !pageItemIds.includes(id)))
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageItemIds])))
+    }
+  }
+
+  const toggleSelectRow = (id: number) => {
+    setSelectedIds((prev) =>
+        prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id],
+    )
+  }
+
+  const handleSort = useCallback(
+      (field: SortField) => {
+        if (sortBy === field) {
+          setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))
+        } else {
+          setSortBy(field)
+          setSortDir(field === 'name' ? 'asc' : 'desc')
+        }
+        setPage(0)
+      },
+      [sortBy],
+  )
+
+  const renderSortIcon = (field: SortField) => {
+    if (sortBy !== field) return <ArrowUpDown size={13} className="ms-1 text-muted" />
+    return sortDir === 'asc' ? (
+        <ArrowUp size={13} className="ms-1 text-primary" />
+    ) : (
+        <ArrowDown size={13} className="ms-1 text-primary" />
+    )
+  }
 
   return (
       <div className="min-vh-100 bg-light">
@@ -82,10 +223,22 @@ export function App() {
               <Package size={20} />
               PIM Product Catalog
             </Navbar.Brand>
-            <div className="d-flex align-items-center gap-3">
-              <Badge bg="secondary" pill>
+            <div className="d-flex align-items-center gap-2">
+              <Badge bg="secondary" pill className="me-2">
                 Produktów: {totalElements.toLocaleString('pl-PL')}
               </Badge>
+              <Button
+                  variant="outline-primary"
+                  size="sm"
+                  className="d-inline-flex align-items-center gap-1"
+                  disabled={totalElements === 0 && selectedIds.length === 0}
+                  onClick={() => setShowBulkModal(true)}
+              >
+                <Layers size={15} />
+                {selectedIds.length > 0
+                    ? `Masowa edycja (${selectedIds.length})`
+                    : 'Masowa edycja (filtr)'}
+              </Button>
               <Button
                   variant="primary"
                   size="sm"
@@ -208,6 +361,30 @@ export function App() {
                 </ButtonGroup>
               </div>
 
+              {selectedIds.length > 0 && (
+                  <div className="d-flex justify-content-between align-items-center bg-primary bg-opacity-10 border border-primary-subtle rounded px-3 py-2 mb-2 small">
+                <span>
+                  Zaznaczono produktów: <strong>{selectedIds.length}</strong>
+                </span>
+                    <div className="d-flex gap-2">
+                      <Button
+                          variant="outline-secondary"
+                          size="sm"
+                          onClick={() => setSelectedIds([])}
+                      >
+                        Odznacz wszystkie
+                      </Button>
+                      <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setShowBulkModal(true)}
+                      >
+                        Edytuj zaznaczone
+                      </Button>
+                    </div>
+                  </div>
+              )}
+
               {productsQuery.isError ? (
                   <Alert variant="danger">
                     Nie udało się pobrać produktów:{' '}
@@ -220,25 +397,50 @@ export function App() {
                     <Table hover responsive className="mb-0 align-middle">
                       <thead className="table-light">
                       <tr>
-                        <th>ID</th>
+                        <th style={{ width: 38 }} onClick={(e) => e.stopPropagation()}>
+                          <Form.Check
+                              type="checkbox"
+                              checked={allPageSelected}
+                              disabled={pageItemIds.length === 0}
+                              onChange={toggleSelectAllOnPage}
+                              aria-label="Zaznacz wszystkie na stronie"
+                          />
+                        </th>
+                        <th
+                            style={{ cursor: 'pointer', userSelect: 'none' }}
+                            onClick={() => handleSort('id')}
+                        >
+                          ID {renderSortIcon('id')}
+                        </th>
                         <th>EAN</th>
-                        <th>Nazwa produktu</th>
+                        <th
+                            style={{ cursor: 'pointer', userSelect: 'none' }}
+                            onClick={() => handleSort('name')}
+                        >
+                          Nazwa produktu {renderSortIcon('name')}
+                        </th>
                         <th>Kategoria</th>
                         <th>Status</th>
                         <th>Atrybuty wym.</th>
+                        <th
+                            style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+                            onClick={() => handleSort('updatedAt')}
+                        >
+                          Data modyfikacji {renderSortIcon('updatedAt')}
+                        </th>
                       </tr>
                       </thead>
                       <tbody>
                       {productsQuery.isLoading ? (
                           <tr>
-                            <td colSpan={6} className="text-center py-4">
+                            <td colSpan={8} className="text-center py-4">
                               <Spinner animation="border" size="sm" className="me-2" />
                               Ładowanie produktów...
                             </td>
                           </tr>
                       ) : items.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="text-center text-muted py-4">
+                            <td colSpan={8} className="text-center text-muted py-4">
                               Brak produktów spełniających kryteria.
                             </td>
                           </tr>
@@ -247,16 +449,27 @@ export function App() {
                             const filled = item.requiredAttributesFilled ?? 0
                             const total = item.requiredAttributesTotal ?? 0
                             const isComplete = total === 0 || filled >= total
+                            const isChecked = item.id !== undefined && selectedIds.includes(item.id)
 
                             return (
                                 <tr
                                     key={item.id}
                                     style={{ cursor: 'pointer' }}
+                                    className={isChecked ? 'table-active' : undefined}
                                     onClick={() =>
                                         item.id !== undefined &&
                                         setFormModal({ show: true, productId: item.id })
                                     }
                                 >
+                                  <td onClick={(e) => e.stopPropagation()}>
+                                    <Form.Check
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        disabled={item.id === undefined}
+                                        onChange={() => item.id !== undefined && toggleSelectRow(item.id)}
+                                        aria-label={`Zaznacz produkt ${item.id}`}
+                                    />
+                                  </td>
                                   <td className="text-muted small">{item.id}</td>
                                   <td className="font-monospace small">{item.ean ?? '—'}</td>
                                   <td className="fw-medium">{item.name ?? '(brak nazwy)'}</td>
@@ -273,6 +486,9 @@ export function App() {
                                     <Badge bg={isComplete ? 'success' : 'danger'} pill>
                                       {filled} / {total}
                                     </Badge>
+                                  </td>
+                                  <td className="text-muted small" style={{ whiteSpace: 'nowrap' }}>
+                                    {formatDateTime((item as { updatedAt?: string }).updatedAt)}
                                   </td>
                                 </tr>
                             )
@@ -317,6 +533,16 @@ export function App() {
             categories={categoriesQuery.data ?? []}
             defaultCategoryId={categoryId}
             onClose={() => setFormModal({ show: false, productId: null })}
+        />
+
+        <BulkUpdateModal
+            show={showBulkModal}
+            selectedIds={selectedIds}
+            activeFilter={activeFilter}
+            totalFilteredCount={totalElements}
+            categories={categoriesQuery.data ?? []}
+            onClose={() => setShowBulkModal(false)}
+            onSuccessClearSelection={() => setSelectedIds([])}
         />
       </div>
   )

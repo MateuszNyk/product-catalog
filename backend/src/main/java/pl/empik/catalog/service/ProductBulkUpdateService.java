@@ -1,5 +1,6 @@
 package pl.empik.catalog.service;
 
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class ProductBulkUpdateService {
     private static final int CHUNK_SIZE = 500;
     private static final int MAX_SAMPLE_ERRORS = 10;
 
+    private final EntityManager entityManager;
     private final ProductRepository productRepository;
     private final ProductAttributeRepository productAttributeRepository;
     private final CategoryRepository categoryRepository;
@@ -102,11 +104,17 @@ public class ProductBulkUpdateService {
 
         if (!batch.idsToReplaceAttributes.isEmpty()) {
             productAttributeRepository.deleteAllByProductIdIn(batch.idsToReplaceAttributes);
-            productAttributeRepository.saveAll(batch.newAttributes);
+            productAttributeRepository.flush();
+            if (!batch.newAttributes.isEmpty()) {
+                productAttributeRepository.saveAll(batch.newAttributes);
+            }
         }
         if (!batch.productsToSave.isEmpty()) {
             productRepository.saveAll(batch.productsToSave);
         }
+
+        entityManager.flush();
+        entityManager.clear();
 
         return batch;
     }
@@ -128,7 +136,7 @@ public class ProductBulkUpdateService {
         boolean categoryChanged = ctx.targetCategory() != null
                 && !Objects.equals(product.getCategory().getId(), ctx.targetCategory().getId());
 
-        Map<Long, List<ProductAttribute>> mergedAttrs = mergeAttributes(product, categoryChanged, defs, existingAttrs, ctx);
+        Map<Long, List<ProductAttribute>> mergedAttrs = mergeAttributes(product, defs, existingAttrs, ctx);
 
         int reqTotal = (int) defs.values().stream().filter(CategoryAttributeDto::required).count();
         int reqFilled = attributeSynchronizer.countRequiredFilled(defs.values(), mergedAttrs.keySet());
@@ -154,18 +162,16 @@ public class ProductBulkUpdateService {
 
     private Map<Long, List<ProductAttribute>> mergeAttributes(
             Product product,
-            boolean categoryChanged,
             Map<Long, CategoryAttributeDto> defs,
             List<ProductAttribute> existing,
             BulkContext ctx
     ) {
         Map<Long, List<ProductAttribute>> result = new LinkedHashMap<>();
-        if (!categoryChanged) {
-            for (ProductAttribute pa : existing) {
-                Long attrId = pa.getAttribute().getId();
-                if (defs.containsKey(attrId)) {
-                    result.computeIfAbsent(attrId, k -> new ArrayList<>()).add(pa);
-                }
+        for (ProductAttribute pa : existing) {
+            Long attrId = pa.getAttribute().getId();
+            if (defs.containsKey(attrId)) {
+                result.computeIfAbsent(attrId, k -> new ArrayList<>())
+                        .add(productMapper.copyAttribute(product, pa));
             }
         }
         if (ctx.targetAttr() != null) {

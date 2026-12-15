@@ -57,10 +57,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query(value = """
             SELECT p.id
             FROM products p
-            WHERE (:search IS NULL OR p.name ILIKE CONCAT('%', :search, '%') OR p.ean ILIKE CONCAT('%', :search, '%'))
-              AND (:categoryPathPrefix IS NULL OR p.category_id IN (
-                  SELECT c.id FROM categories c WHERE c.path LIKE CONCAT(:categoryPathPrefix, '%')
-              ))
+            JOIN categories c ON c.id = p.category_id
+            WHERE (:search IS NULL OR p.ean = :search OR p.name ILIKE CONCAT('%', :search, '%'))
+              AND (:categoryPathPrefix IS NULL OR c.path LIKE CONCAT(:categoryPathPrefix, '%'))
               AND (:status IS NULL OR p.status = :status)
               AND (:attributeJsonFilter IS NULL OR p.attributes_json @> CAST(:attributeJsonFilter AS jsonb))
             ORDER BY p.id

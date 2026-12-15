@@ -1,6 +1,7 @@
 package pl.empik.catalog.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.empik.catalog.entity.ProductAttribute;
@@ -24,5 +25,7 @@ public interface ProductAttributeRepository extends JpaRepository<ProductAttribu
 
     void deleteAllByProductIdInAndAttributeId(Collection<Long> productIds, Long attributeId);
 
-    void deleteAllByProductIdIn(Collection<Long> productIds);
+    @Modifying
+    @Query("DELETE FROM ProductAttribute pa WHERE pa.product.id IN :productIds")
+    void deleteAllByProductIdIn(@Param("productIds") Collection<Long> productIds);
 }

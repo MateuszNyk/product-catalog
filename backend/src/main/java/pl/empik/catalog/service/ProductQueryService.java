@@ -33,6 +33,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProductQueryService {
 
+    private static final Map<String, String> SORT_COLUMNS = Map.of(
+            "name", "name",
+            "id", "id",
+            "updatedAt", "updated_at",
+            "updated_at", "updated_at"
+    );
+
     private final ProductRepository productRepository;
     private final ProductAttributeRepository productAttributeRepository;
     private final CategoryRepository categoryRepository;
@@ -53,7 +60,8 @@ public class ProductQueryService {
         String statusValue = (filter != null && filter.status() != null) ? filter.status().name() : null;
         String attributeJsonFilter = buildAttributeJsonFilter(filter);
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updated_at"));
+        Sort sort = resolveSort(sortBy, sortDir);
+        Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<Product> productPage = productRepository.searchProducts(
                 normalizedSearch,
@@ -130,5 +138,20 @@ public class ProductQueryService {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> CatalogException.of(ErrorCode.CATEGORY_NOT_FOUND, categoryId));
         return category.getPath();
+    }
+
+    private Sort resolveSort(String sortBy, String sortDir) {
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.ASC
+                : Sort.Direction.DESC;
+
+        String column = SORT_COLUMNS.getOrDefault(sortBy, "updated_at");
+
+        return "id".equals(column)
+                ? Sort.by(direction, "id")
+                : Sort.by(
+                new Sort.Order(direction, column),
+                new Sort.Order(direction, "id")
+        );
     }
 }

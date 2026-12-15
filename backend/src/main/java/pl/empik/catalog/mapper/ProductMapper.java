@@ -114,4 +114,13 @@ public class ProductMapper {
         product.setRequiredAttributesFilled(requiredFilled);
         product.setAttributesJson(attributesJson);
     }
+
+    public ProductAttribute copyAttribute(Product product, ProductAttribute source) {
+        ProductAttribute copy = new ProductAttribute();
+        copy.setProduct(product);
+        copy.setAttribute(source.getAttribute());
+        copy.setDictionaryValue(source.getDictionaryValue());
+        copy.setRawValue(source.getRawValue());
+        return copy;
+    }
 }

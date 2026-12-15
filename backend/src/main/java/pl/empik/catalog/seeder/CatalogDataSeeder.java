@@ -95,7 +95,7 @@ public class CatalogDataSeeder implements ApplicationRunner {
                 for (int i = 1; i <= CATEGORY_FANOUT[lvl] && all.size() < TARGET_CATEGORIES_COUNT; i++) {
                     var ancestors = new ArrayList<>(parent.ancestors());
                     ancestors.add(id);
-                    var cat = new Cat(id, parent.name() + " > Podkat " + lvl + "." + i, parent.path() + id + "/", lvl, ancestors);
+                    var cat = new Cat(id, "Podkat " + lvl + "." + i, parent.path() + id + "/", lvl, ancestors);
                     all.add(cat);
                     next.add(cat);
                     id++;
