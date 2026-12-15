@@ -4,10 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.empik.catalog.dto.category.CategoryAttributeDto;
-import pl.empik.catalog.dto.product.CreateProductRequest;
-import pl.empik.catalog.dto.product.ProductAttributeInput;
-import pl.empik.catalog.dto.product.ProductDetailsDto;
-import pl.empik.catalog.dto.product.UpdateProductRequest;
+import pl.empik.catalog.dto.product.*;
 import pl.empik.catalog.entity.*;
 import pl.empik.catalog.exception.CatalogException;
 import pl.empik.catalog.exception.ErrorCode;
@@ -32,7 +29,6 @@ public class ProductCommandService {
     private final ProductAttributeSynchronizer attributeSynchronizer;
     private final ProductMapper productMapper;
     private final ProductRepository productRepository;
-    private final ProductQueryService productQueryService;
 
     @Transactional
     public ProductDetailsDto createProduct(CreateProductRequest request) {
@@ -44,13 +40,17 @@ public class ProductCommandService {
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> CatalogException.of(ErrorCode.CATEGORY_NOT_FOUND, request.categoryId()));
 
+        List<CategoryAttributeDto> effectiveDefs = categoryService.getEffectiveAttributes(category.getId());
+
         Product product = productMapper.toNewEntity(request, category, normalizedEan);
         product = productRepository.save(product);
 
-        applyAttributesAndCompleteness(product, category, product.getStatus(), request.attributes());
-        productRepository.save(product);
+        Map<Long, List<ProductAttribute>> attrsByAttrId = applyAttributesAndCompleteness(
+                product, effectiveDefs, product.getStatus(), request.attributes()
+        );
+        productRepository.flush();
 
-        return productQueryService.getProductDetails(product.getId());
+        return buildDetailsDto(product, category, effectiveDefs, attrsByAttrId);
     }
 
     @Transactional
@@ -72,24 +72,59 @@ public class ProductCommandService {
                 : categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> CatalogException.of(ErrorCode.CATEGORY_NOT_FOUND, request.categoryId()));
 
-        productMapper.updateEntityFromRequest(product, request, category, normalizedEan);
+        String fullCategoryPath = categoryService.buildFullCategoryPathName(category);
+        List<CategoryAttributeDto> effectiveDefs = categoryService.getEffectiveAttributes(category.getId());
 
         productAttributeRepository.deleteAllByProductId(productId);
         productAttributeRepository.flush();
 
-        applyAttributesAndCompleteness(product, category, request.status(), request.attributes());
-        productRepository.save(product);
+        Map<Long, List<ProductAttribute>> attrsByAttrId = applyAttributesAndCompleteness(
+                product, effectiveDefs, request.status(), request.attributes()
+        );
+        productMapper.updateEntityFromRequest(product, request, category, normalizedEan);
 
-        return productQueryService.getProductDetails(product.getId());
+        List<ProductAttributeValueDto> attributeDtos = effectiveDefs.stream()
+                .map(def -> productMapper.toAttributeValueDto(def, attrsByAttrId.get(def.attributeId())))
+                .toList();
+
+        return new ProductDetailsDto(
+                product.getId(),
+                product.getVersion() + 1,
+                product.getEan(),
+                product.getName(),
+                category.getId(),
+                fullCategoryPath,
+                product.getStatus(),
+                product.getRequiredAttributesFilled(),
+                product.getRequiredAttributesTotal(),
+                product.getUpdatedAt(),
+                attributeDtos
+        );
     }
 
-    private void applyAttributesAndCompleteness(
+    private ProductDetailsDto buildDetailsDto(
             Product product,
             Category category,
+            List<CategoryAttributeDto> effectiveDefs,
+            Map<Long, List<ProductAttribute>> attrsByAttrId
+    ) {
+        List<ProductAttributeValueDto> attributeDtos = effectiveDefs.stream()
+                .map(def -> productMapper.toAttributeValueDto(def, attrsByAttrId.get(def.attributeId())))
+                .toList();
+
+        return productMapper.toDetailsDto(
+                product,
+                categoryService.buildFullCategoryPathName(category),
+                attributeDtos
+        );
+    }
+
+    private Map<Long, List<ProductAttribute>> applyAttributesAndCompleteness(
+            Product product,
+            List<CategoryAttributeDto> effectiveDefs,
             ProductStatus targetStatus,
             List<ProductAttributeInput> inputs
     ) {
-        List<CategoryAttributeDto> effectiveDefs = categoryService.getEffectiveAttributes(category.getId());
         Map<Long, CategoryAttributeDto> defByAttrId = effectiveDefs.stream()
                 .collect(Collectors.toMap(CategoryAttributeDto::attributeId, Function.identity()));
 
@@ -136,6 +171,7 @@ public class ProductCommandService {
                 requiredFilled,
                 attributeSynchronizer.buildJsonbMap(defByAttrId, attrsByAttrId)
         );
+        return attrsByAttrId;
     }
 
     private Map<Long, ProductAttributeInput> indexAndValidateInputs(

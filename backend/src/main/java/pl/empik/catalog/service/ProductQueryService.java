@@ -63,8 +63,19 @@ public class ProductQueryService {
                 pageable
         );
 
+        Map<Long, Category> categoriesById = productPage.isEmpty()
+                ? Map.of()
+                : categoryRepository.findAll().stream()
+                .collect(Collectors.toMap(Category::getId, c -> c));
+
+        Map<Long, String> categoryNamesById = categoriesById.values().stream()
+                .collect(Collectors.toMap(Category::getId, Category::getName));
+
         Page<ProductListItemDto> mappedPage = productPage.map(product -> {
-            String fullPath = categoryService.buildFullCategoryPathName(product.getCategory());
+            Category cat = categoriesById.get(product.getCategory().getId());
+            String fullPath = (cat != null)
+                    ? categoryService.buildFullCategoryPathName(cat.getPath(), categoryNamesById)
+                    : "—";
             return productMapper.toListItemDto(product, fullPath);
         });
 

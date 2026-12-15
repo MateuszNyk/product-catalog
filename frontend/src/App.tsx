@@ -1,4 +1,4 @@
-import { Package, Search, X } from 'lucide-react'
+import { Package, Plus, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -22,6 +22,7 @@ import {
 } from './api/hooks'
 import type { ProductStatus } from './api/types'
 import { CategoryTree } from './components/CategoryTree'
+import { ProductFormModal } from './components/ProductFormModal'
 
 export function App() {
   const [searchInput, setSearchInput] = useState('')
@@ -32,6 +33,12 @@ export function App() {
   // Filtr atrybutu słownikowego (JSONB)
   const [selectedDictAttrId, setSelectedDictAttrId] = useState<number | undefined>(undefined)
   const [selectedDictValueId, setSelectedDictValueId] = useState<number | undefined>(undefined)
+
+  // Modal tworzenia / edycji produktu
+  const [formModal, setFormModal] = useState<{ show: boolean; productId: number | null }>({
+    show: false,
+    productId: null,
+  })
 
   const [page, setPage] = useState(0)
   const pageSize = 20
@@ -75,9 +82,20 @@ export function App() {
               <Package size={20} />
               PIM Product Catalog
             </Navbar.Brand>
-            <Badge bg="secondary" pill>
-              Produktów: {totalElements.toLocaleString('pl-PL')}
-            </Badge>
+            <div className="d-flex align-items-center gap-3">
+              <Badge bg="secondary" pill>
+                Produktów: {totalElements.toLocaleString('pl-PL')}
+              </Badge>
+              <Button
+                  variant="primary"
+                  size="sm"
+                  className="d-inline-flex align-items-center gap-1"
+                  onClick={() => setFormModal({ show: true, productId: null })}
+              >
+                <Plus size={15} />
+                Dodaj produkt
+              </Button>
+            </div>
           </Container>
         </Navbar>
 
@@ -231,7 +249,14 @@ export function App() {
                             const isComplete = total === 0 || filled >= total
 
                             return (
-                                <tr key={item.id}>
+                                <tr
+                                    key={item.id}
+                                    style={{ cursor: 'pointer' }}
+                                    onClick={() =>
+                                        item.id !== undefined &&
+                                        setFormModal({ show: true, productId: item.id })
+                                    }
+                                >
                                   <td className="text-muted small">{item.id}</td>
                                   <td className="font-monospace small">{item.ean ?? '—'}</td>
                                   <td className="fw-medium">{item.name ?? '(brak nazwy)'}</td>
@@ -285,6 +310,14 @@ export function App() {
             </Col>
           </Row>
         </Container>
+
+        <ProductFormModal
+            show={formModal.show}
+            productId={formModal.productId}
+            categories={categoriesQuery.data ?? []}
+            defaultCategoryId={categoryId}
+            onClose={() => setFormModal({ show: false, productId: null })}
+        />
       </div>
   )
 }
